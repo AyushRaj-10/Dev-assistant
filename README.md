@@ -166,27 +166,30 @@ Agents interact with shared ADK `ToolContext.state` through five tool functions:
 
 ---
 
-### 5. Standalone State Helpers (`state/incident_state.py`)
+### 5. Incident State Management (`state/incident_state.py`)
 
-Provides direct Python state-dictionary helper functions independent of ADK `ToolContext`:
+Provides the core state-dictionary helpers used by `tools/incident_tools.py` (and available for direct testing):
 * `initialize_incident(state, incident_id, original_report)`
 * `get_incident(state)`
 * `update_incident_status(state, status)` (raises `ValueError` on invalid status or missing incident)
 * `store_sentinel_assessment(state, assessment)`
 * `add_incident_action(state, action)`
 
-These mirror the session state structure (`incident_id`, `original_report`, `status`, `sentinel_assessment`, `actions_taken`) for programmatic state manipulation or testing outside tool calls.
+These maintain the shared `state["incident"]` structure (`incident_id`, `original_report`, `status`, `sentinel_assessment`, `actions_taken`) and reassign `state["incident"]` on updates for ADK session state delta tracking.
 
 ---
 
 ### 6. Execution Entry Point (`main.py`)
 
-`main.py` sets up an ADK `InMemorySessionService` and `Runner` (`APP_NAME = "aegis"`, `USER_ID = "operator_001"`) and runs a sample multi-source emergency scenario:
+`main.py` loads `.env`, ensures the `aegis` package is importable when executed directly, sets up an ADK `InMemorySessionService` and `Runner` (`APP_NAME = "aegis"`, `USER_ID = "operator_001"`) against `aegis.agent.root_agent` (`aegis_coordinator`), and runs a sample multi-source emergency scenario:
+* **Incident ID:** `INC-001`
 * **Location:** Sector 12, North District
 * **Report 1:** Resident reports building collapse following an explosion
 * **Report 2:** Shopkeeper reports smoke but does not confirm a collapse
 * **Report 3:** Caller claims ~20 people may be trapped inside
 * **Verification Note:** No official emergency team has verified the reports yet
+
+After execution, it prints each agent's final response (`SENTINEL`, `RELAY`, `SUPPLYNET`, `RESCUE`) and inspects `incident`, `sentinel_assessment`, `relay_communication_plan`, `supplynet_resource_plan`, and `rescue_plan` in session state.
 
 ---
 
@@ -194,10 +197,12 @@ These mirror the session state structure (`incident_id`, `original_report`, `sta
 
 ```text
 aegis/
+├── __init__.py
 ├── agent.py                        # Root SequentialAgent (aegis_coordinator) + ParallelAgent (response_analysis)
-├── main.py                         # Async ADK Runner script with sample emergency scenario
+├── main.py                         # Async ADK Runner script executing the full AEGIS coordinator
 ├── requirements.txt                # Dependency manifest (currently empty)
 ├── agents/
+│   ├── __init__.py
 │   ├── sentinal/
 │   │   ├── __init__.py
 │   │   └── agent.py                # SENTINEL intelligence analysis agent
@@ -211,23 +216,22 @@ aegis/
 │       ├── __init__.py
 │       └── agent.py                # RESCUE emergency response planning agent
 ├── schemas/
+│   ├── __init__.py
 │   ├── intelligence.py             # IntelligenceAssessment schema
 │   ├── communication.py            # CommunicationPlan & CommunicationMessage schemas
 │   ├── resources.py                # ResourcePlan & ResourceRequirement schemas
 │   └── rescue.py                   # RescuePlan, RescuePriority & SafetyRisk schemas
 ├── state/
 │   ├── __init__.py
-│   └── incident_state.py           # Pure-Python incident state management helpers
+│   └── incident_state.py           # Core incident state management helpers
 └── tools/
     ├── __init__.py
-    └── incident_tools.py           # ADK ToolContext wrappers for shared session state
+    └── incident_tools.py           # ADK ToolContext wrappers delegating to state/incident_state.py
 ```
 
 ---
 
-## Current Project Notes & Known Gaps
+## Current Project Notes
 
-Based on the current repository state:
-1. **`main.py` Import Path:** `main.py` still imports `from sentinel.agent import root_agent` (from an earlier single-agent stage) instead of `from aegis.agent import root_agent`. Updating that import is needed to run the full multi-agent `aegis_coordinator` pipeline from `main.py`.
-2. **`requirements.txt`:** Currently empty; runtime requires `google-adk`, `google-genai`, and `pydantic` (plus an authenticated Gemini API environment via `.env`).
-3. **Directory Naming:** The SENTINEL agent directory is named `agents/sentinal/` while its ADK agent `name` is `"sentinel"`.
+1. **`requirements.txt`:** Currently empty; runtime requires `google-adk`, `google-genai`, `pydantic`, and `python-dotenv` (plus an authenticated Gemini API environment via `.env`).
+2. **Directory Naming:** The SENTINEL agent directory is named `agents/sentinal/` while its ADK agent `name` is `"sentinel"`.

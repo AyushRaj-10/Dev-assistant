@@ -46,6 +46,7 @@ def update_incident_status(
         raise ValueError("No incident has been initialized.")
 
     incident["status"] = status
+    state["incident"] = incident
 
     return incident
 
@@ -61,6 +62,7 @@ def store_sentinel_assessment(
         raise ValueError("No incident has been initialized.")
 
     incident["sentinel_assessment"] = assessment
+    state["incident"] = incident
 
     return incident
 
@@ -75,6 +77,9 @@ def add_incident_action(
     if incident is None:
         raise ValueError("No incident has been initialized.")
 
-    incident["actions_taken"].append(action)
+    actions = list(incident.get("actions_taken", []))
+    actions.append(action)
+    incident["actions_taken"] = actions
+    state["incident"] = incident
 
     return incident

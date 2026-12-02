@@ -1,6 +1,8 @@
 
 from google.adk.tools import ToolContext
 
+from aegis.state import incident_state
+
 
 def initialize_incident(
     incident_id: str,
@@ -18,20 +20,17 @@ def initialize_incident(
         Incident initialization status.
     """
 
-    if tool_context.state.get("incident") is not None:
+    if incident_state.get_incident(tool_context.state) is not None:
         return {
             "status": "error",
             "message": "An incident already exists in this session."
         }
 
-    incident = {
-        "incident_id": incident_id,
-        "original_report": original_report,
-        "status": "REPORTED",
-        "actions_taken": []
-    }
-
-    tool_context.state["incident"] = incident
+    incident_state.initialize_incident(
+        tool_context.state,
+        incident_id=incident_id,
+        original_report=original_report,
+    )
 
     return {
         "status": "success",
@@ -47,7 +46,7 @@ def get_incident(
     Retrieve the current incident information.
     """
 
-    incident = tool_context.state.get("incident")
+    incident = incident_state.get_incident(tool_context.state)
 
     if incident is None:
         return {
@@ -72,29 +71,18 @@ def update_incident_status(
         status: New incident status.
     """
 
-    allowed_statuses = {
-        "REPORTED",
-        "UNDER_ASSESSMENT",
-        "COORDINATING",
-        "RESOLVED"
-    }
-
-    if status not in allowed_statuses:
+    try:
+        incident_state.update_incident_status(tool_context.state, status)
+    except ValueError as exc:
+        msg = str(exc)
+        if "No incident" in msg:
+            msg = "No active incident found."
+        elif "Invalid incident status" in msg:
+            msg = "Invalid incident status."
         return {
             "status": "error",
-            "message": "Invalid incident status."
+            "message": msg
         }
-
-    incident = tool_context.state.get("incident")
-
-    if incident is None:
-        return {
-            "status": "error",
-            "message": "No active incident found."
-        }
-
-    incident["status"] = status
-    tool_context.state["incident"] = incident
 
     return {
         "status": "success",
@@ -115,29 +103,24 @@ def record_incident_action(
         action: Description of the action.
     """
 
-    incident = tool_context.state.get("incident")
-
-    if incident is None:
+    try:
+        incident_state.add_incident_action(
+            tool_context.state,
+            {
+                "agent": agent_name,
+                "action": action
+            }
+        )
+    except ValueError:
         return {
             "status": "error",
             "message": "No active incident found."
         }
 
-    actions = incident.get("actions_taken", [])
-
-    actions.append({
-        "agent": agent_name,
-        "action": action
-    })
-
-    incident["actions_taken"] = actions
-    tool_context.state["incident"] = incident
-
     return {
         "status": "success",
         "message": "Incident action recorded."
     }
-
 
 
 def get_sentinel_assessment(
@@ -148,6 +131,10 @@ def get_sentinel_assessment(
     """
 
     assessment = tool_context.state.get("sentinel_assessment")
+    if assessment is None:
+        incident = incident_state.get_incident(tool_context.state)
+        if incident is not None:
+            assessment = incident.get("sentinel_assessment")
 
     if assessment is None:
         return {
